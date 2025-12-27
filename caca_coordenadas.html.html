@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Caça às Coordenadas — Jogo Interativo</title>
+  <meta name="description" content="Jogo educativo para praticar coordenadas cartesianas (-5 a 5). Feito para uso em laboratório escolar." />
+
+  <!-- Estilos -->
+  <style>
+    /* RESET simples */
+    * { box-sizing: border-box; }
+    html,body { height:100%; margin:0; font-family: "Open Sans", Arial, sans-serif; background:#f7f9fb; color:#0b2545; }
+    .container { max-width:1100px; margin:24px auto; padding:20px; background:#fff; border-radius:12px; box-shadow:0 6px 18px rgba(10,20,40,0.06); }
+    header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:18px; }
+    header h1 { font-size:1.3rem; margin:0; }
+    header .meta { text-align:right; font-size:0.9rem; color:#334155; }
+    .flex { display:flex; gap:12px; align-items:center; }
+    .controls { margin-bottom:14px; display:flex; gap:10px; flex-wrap:wrap; }
+    button, .btn {
+      background:#0b6a9e; color:white; border:0; padding:8px 12px; border-radius:8px; cursor:pointer;
+      font-weight:600; font-size:0.95rem;
+    }
+    button.secondary { background:#e2e8f0; color:#0b2545; font-weight:600; }
+    button:focus { outline:3px solid #cfe9ff; outline-offset:2px; }
+    .grid-area { display:flex; gap:20px; flex-wrap:wrap; justify-content:center; }
+    /* Painel do jogo */
+    .game { flex:1 1 600px; min-width:320px; }
+    .info { flex:0 0 320px; min-width:260px; background:#f1f5f9; padding:12px; border-radius:10px; }
+    .info h2 { margin-top:0; font-size:1.05rem; }
+    .feedback { margin-top:10px; padding:10px; border-radius:8px; min-height:48px; }
+    .feedback.ok { background:#ecfdf5; color:#065f46; }
+    .feedback.bad { background:#fff1f2; color:#7f1d1d; }
+    .sr-only { position:absolute; left:-10000px; top:auto; width:1px; height:1px; overflow:hidden; }
+    /* SVG container */
+    .svg-wrap { background:#ffffff; padding:8px; border-radius:10px; box-shadow:0 4px 8px rgba(11,34,68,0.03); }
+    /* Access keys list */
+    .keys { font-size:0.85rem; margin-top:12px; color:#334155; }
+    /* small screens */
+    @media (max-width:880px){
+      header { flex-direction:column; align-items:flex-start; gap:8px; }
+      .grid-area { flex-direction:column; align-items:center; }
+    }
+
+    /* estilos do botão marcador (fora do SVG) */
+    .choices { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+    .choice { padding:8px 10px; border-radius:8px; background:#e6f2fb; border:1px solid #cfe9ff; cursor:pointer; }
+    .choice:focus { outline:3px solid #cfe9ff; }
+
+    /* layout de rodapé */
+    footer { margin-top:18px; font-size:0.9rem; color:#475569; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+
+    /* Estilo para pontos no SVG */
+    .point { cursor:pointer; transform-origin:center; transition:transform .12s ease; }
+    .point:focus { outline:2px dashed #4b9fe8; outline-offset:4px; }
+    .point.correct { transform:scale(1.05); }
+    /* input de resposta */
+    input[type="text"] { padding:8px 10px; border-radius:8px; border:1px solid #cbd5e1; width:100%; font-size:1rem; }
+    label { display:block; margin-top:8px; font-weight:600; color:#0b2545; }
+    .small { font-size:0.9rem; color:#475569; }
+    .hidden { display:none; }
+    /* grade numeros */
+    .axis-label { font-size:12px; fill:#0b2545; pointer-events:none; }
+  </style>
+</head>
+<body>
+  <div class="container" role="main">
+    <header>
+      <div>
+        <h1>Caça às Coordenadas — Jogo Interativo</h1>
+        <div class="small">Pratique coordenadas cartesianas (x, y) no plano -5..5</div>
+      </div>
+      <div class="meta">
+        <div>Professor: <strong contenteditable="true" aria-label="Nome do professor editável">______</strong></div>
+        <div class="small">Duração: 25–40 min</div>
+      </div>
+    </header>
+
+    <div class="controls" aria-hidden="false">
+      <button id="btn-start" class="btn" aria-controls="game-area">Iniciar jogo</button>
+      <button id="btn-reset" class="secondary" title="Reiniciar pontuação e voltar ao menu">Reiniciar</button>
+      <button id="btn-print" class="secondary" title="Gerar ficha impressa">Ficha imprimível</button>
+    </div>
+
+    <main class="grid-area">
+      <!-- ÁREA DO JOGO -->
+      <section class="game" id="game-area" aria-live="polite">
+        <div class="svg-wrap" role="region" aria-label="Plano cartesiano interativo">
+          <!-- SVG será gerado por JS -->
+          <svg id="cartesian" width="600" height="600" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg" aria-hidden="false" role="img">
+            <!-- o conteúdo é inserido por JS -->
+            <desc id="svg-desc">Plano cartesiano 11 por 11, eixos rotulados de -5 até 5.</desc>
+          </svg>
+        </div>
+
+        <!-- Controles e escolhas dentro do painel do jogo -->
+        <div style="margin-top:12px;">
+          <div id="prompt" aria-live="polite" style="font-weight:700; font-size:1rem;"></div>
+          <div id="hint" class="small" style="margin-top:6px;"></div>
+
+          <!-- Área de escolhas (usada em Nível 1 / 3) -->
+          <div id="choices" class="choices" role="group" aria-label="Opções de resposta"></div>
+
+          <!-- Campo textual para Nível 2 -->
+          <div id="text-answer" class="hidden" style="margin-top:10px;">
+            <label for="coord-input">Escreva a coordenada no formato (x,y):</label>
+            <input id="coord-input" type="text" aria-label="Campo para escrever coordenada (x,y)" placeholder="Ex.: (3,-2)" />
+            <div style="margin-top:8px; display:flex; gap:8px;">
+              <button id="btn-check-text" class="btn">Verificar</button>
+              <button id="btn-clear-text" class="secondary">Limpar</button>
+            </div>
+          </div>
+
+          <!-- Campo de alternativas para percurso (Nível 4) -->
+          <div id="path-options" class="choices hidden"></div>
+
+          <div id="feedback" class="feedback" role="status" aria-live="polite" style="margin-top:12px;"></div>
+        </div>
+      </section>
+
+      <!-- PAINEL LATERAL: informações e progresso -->
+      <aside class="info" aria-label="Painel de informações do jogo">
+        <h2 id="level-title">Menu / Níveis</h2>
+        <div id="level-desc" class="small">Clique em Iniciar para ver instruções e avançar.</div>
+
+        <div style="margin-top:12px;">
+          <strong>Progresso</strong>
+          <ul id="progress" style="margin:8px 0 0 16px; color:#0b2545;"></ul>
+        </div>
+
+        <div class="keys">
+          <strong>Atalhos:</strong>
+          <div>- Tecla 1: nível 1 (localizar)</div>
+          <div>- Tecla 2: nível 2 (escrever coordenada)</div>
+          <div>- Tecla 3: nível 3 (simetria)</div>
+          <div>- Tecla 4: nível 4 (percurso)</div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <strong>Critérios de avaliação</strong>
+          <ol style="margin:6px 0 0 16px;" class="small">
+            <li>Localização correta</li>
+            <li>Interpretação de sinais</li>
+            <li>Raciocínio de percurso</li>
+            <li>Uso de simetria</li>
+          </ol>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      <div>Versão local — Pode ser usada offline</div>
+      <div class="small">Acessibilidade: texto alternativo e foco por teclado.</div>
+    </footer>
+  </div>
+
+  <!-- Modal/Print (simples) -->
+  <template id="print-template">
+    <style>
+      body { font-family: Arial, sans-serif; }
+      h1 { font-size:20px; }
+    </style>
+    <div>
+      <h1>Ficha - Caça às Coordenadas</h1>
+      <ol>
+        <li>Qual a coordenada dos pontos marcados A, B e C?</li>
+        <li>Qual o quadrante do ponto (-3, 4)?</li>
+        <li>Qual o simétrico de (2, -1) em relação ao eixo Y?</li>
+        <li>Um ponto (x,-3) está no quadrante IV. Dê um exemplo de x.</li>
+        <li>Qual a distância em passos (horizontal/vertical) entre (1,1) e (-2,-2)?</li>
+        <li>Menor percurso (4,0) → (-1,3): quantos passos?</li>
+        <li>Quatro questões adicionais para fixação...</li>
+      </ol>
+    </div>
+  </template>
+
+
+  <!-- JavaScript -->
+  <script>
+  /* =========================================================================
+     Caça às Coordenadas - JavaScript
+     - grade: x,y ∈ {-5,..,5}
+     - renderiza SVG e oferece 4 níveis de atividade
+     - acessibilidade: aria-live, tabindex, focus
+     ========================================================================= */
+
+  (function(){
+    'use strict';
+
+    /* Configuração básica */
+    const SVG_SIZE = 600;          // pixels
+    const GRID_MIN = -5, GRID_MAX = 5;
+    const CELLS = GRID_MAX - GRID_MIN + 1; // 11
+    const MARGIN = 25;             // margem em px dentro do SVG
+    const GRID_SIZE_PX = SVG_SIZE - MARGIN*2; // área da grade
+    const CELL_PX = GRID_SIZE_PX / (CELLS - 1); // passo de 50px (aprox)
+
+    // Elementos DOM
+    const svg = document.getElementById('cartesian');
+    const promptEl = document.getElementById('prompt');
+    const hintEl = document.getElementById('hint');
+    const choicesEl = document.getElementById('choices');
+    const feedbackEl = document.getElementById('feedback');
+    const progressEl = document.getElementById('progress');
+    const levelTitle = document.getElementById('level-title');
+    const levelDesc = document.getElementById('level-desc');
+
+    const btnStart = document.getElementById('btn-start');
+    const btnReset = document.getElementById('btn-reset');
+    const btnPrint = document.getElementById('btn-print');
+
+    const textAnswer = document.getElementById('text-answer');
+    const coordInput = document.getElementById('coord-input');
+    const btnCheckText = document.getElementById('btn-check-text');
+    const btnClearText = document.getElementById('btn-clear-text');
+
+    const pathOptions = document.getElementById('path-options');
+
+    // Estado do jogo
+    let score = 0;
+    let currentLevel = 0;
+    let levelsDone = {};
+    let currentTask = null;
+
+    // LEVELS: cada nível tem tipo e dados
+    const levels = [
+      { id:1, name:'Localizar ponto', fn:initLevel1 },
+      { id:2, name:'Escrever coordenada', fn:initLevel2 },
+      { id:3, name:'Simetria', fn:initLevel3 },
+      { id:4, name:'Percurso', fn:initLevel4 }
+    ];
+
+    // Utilidades: converter coordenada matemática (-5..5) para posição em px no SVG
+    function coordToPx(x,y){
+      // x: -5 -> left MARGIN ; 5 -> SVG_SIZE - MARGIN
+      const px = MARGIN + (x - GRID_MIN) * CELL_PX;
+      // y: invert (no SVG y aumenta para baixo)
+      const py = SVG_SIZE - (MARGIN + (y - GRID_MIN) * CELL_PX);
+      return { x:px, y:py };
+    }
+
+    // Limpa o SVG
+    function clearSVG(){
+      while(svg.lastChild) svg.removeChild(svg.lastChild);
+    }
+
+    // Renderiza grade (linhas, eixos, números)
+    function renderGrid(){
+      clearSVG();
+      // background
+      const bg = document.createElementNS('http://www.w3.org/2000/svg','rect');
+      bg.setAttribute('x','0'); bg.setAttribute('y','0');
+      bg.setAttribute('width',SVG_SIZE); bg.setAttribute('height',SVG_SIZE);
+      bg.setAttribute('fill','#ffffff');
+      svg.appendChild(bg);
+
+      // linhas da grade
+      for(let i=GRID_MIN; i<=GRID_MAX; i++){
+        const start = coordToPx(GRID_MIN, i);
+        const end = coordToPx(GRID_MAX, i);
+        const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1',start.x); line.setAttribute('y1',start.y);
+        line.setAttribute('x2',end.x); line.setAttribute('y2',end.y);
+        line.setAttribute('stroke','#e6eef6'); line.setAttribute('stroke-width','1');
+        svg.appendChild(line);
+      }
+      for(let i=GRID_MIN; i<=GRID_MAX; i++){
+        const start = coordToPx(i, GRID_MIN);
+        const end = coordToPx(i, GRID_MAX);
+        const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1',start.x); line.setAttribute('y1',start.y);
+        line.setAttribute('x2',end.x); line.setAttribute('y2',end.y);
+        line.setAttribute('stroke','#e6eef6'); line.setAttribute('stroke-width','1');
+        svg.appendChild(line);
+      }
+
+      // eixos (X e Y)
+      // eixo X (y=0)
+      const ex0 = coordToPx(GRID_MIN,0);
+      const ex1 = coordToPx(GRID_MAX,0);
+      const axisX = document.createElementNS('http://www.w3.org/2000/svg','line');
+      axisX.setAttribute('x1',ex0.x); axisX.setAttribute('y1',ex0.y);
+      axisX.setAttribute('x2',ex1.x); axisX.setAttribute('y2',ex1.y);
+      axisX.setAttribute('stroke','#0b2545'); axisX.setAttribute('stroke-width','2');
+      svg.appendChild(axisX);
+
+      // eixo Y (x=0)
+      const ey0 = coordToPx(0, GRID_MIN);
+      const ey1 = coordToPx(0, GRID_MAX);
+      const axisY = document.createElementNS('http://www.w3.org/2000/svg','line');
+      axisY.setAttribute('x1',ey0.x); axisY.setAttribute('y1',ey0.y);
+      axisY.setAttribute('x2',ey1.x); axisY.setAttribute('y2',ey1.y);
+      axisY.setAttribute('stroke','#0b2545'); axisY.setAttribute('stroke-width','2');
+      svg.appendChild(axisY);
+
+      // numeracao dos eixos
+      for(let i=GRID_MIN; i<=GRID_MAX; i++){
+        const p = coordToPx(i,0);
+        const tx = document.createElementNS('http://www.w3.org/2000/svg','text');
+        tx.setAttribute('x',p.x+4);
+        tx.setAttribute('y',p.y+14);
+        tx.setAttribute('class','axis-label');
+        tx.textContent = i;
+        svg.appendChild(tx);
+      }
+      for(let i=GRID_MIN; i<=GRID_MAX; i++){
+        const p = coordToPx(0,i);
+        const ty = document.createElementNS('http://www.w3.org/2000/svg','text');
+        ty.setAttribute('x',p.x+6);
+        ty.setAttribute('y',p.y-6);
+        ty.setAttribute('class','axis-label');
+        ty.textContent = i;
+        svg.appendChild(ty);
+      }
+
+      // destaque na origem
+      const origin = coordToPx(0,0);
+      const circ = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      circ.setAttribute('cx', origin.x);
+      circ.setAttribute('cy', origin.y);
+      circ.setAttribute('r', 4);
+      circ.setAttribute('fill', '#0b2545');
+      svg.appendChild(circ);
+    }
+
+    // Desenha um ponto com rótulo (usado por níveis)
+    function drawPoint(id, coord, opts = {}){
+      const { x, y } = coord;
+      const pos = coordToPx(x,y);
+      const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+      g.setAttribute('transform', `translate(${pos.x}, ${pos.y})`);
+      g.setAttribute('tabindex', '0');
+      g.classList.add('point');
+      g.setAttribute('role','button');
+      g.setAttribute('aria-label', `ponto ${id} coordenada ${x}, ${y}`);
+      // círculo
+      const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      circle.setAttribute('r', 12);
+      circle.setAttribute('fill', opts.fill || '#ffd166');
+      circle.setAttribute('stroke', opts.stroke || '#0b2545');
+      circle.setAttribute('stroke-width','2');
+      g.appendChild(circle);
+      // label
+      const text = document.createElementNS('http://www.w3.org/2000/svg','text');
+      text.setAttribute('y', 5);
+      text.setAttribute('text-anchor','middle');
+      text.setAttribute('font-size','12');
+      text.setAttribute('fill','#0b2545');
+      text.textContent = id;
+      g.appendChild(text);
+
+      // metadata para resposta
+      g.dataset.cx = x; g.dataset.cy = y; g.dataset.id = id;
+
+      svg.appendChild(g);
+      return g;
+    }
+
+    // Funções de UI
+    function setPrompt(txt){ promptEl.textContent = txt; }
+    function setHint(txt){ hintEl.textContent = txt; }
+    function setFeedback(ok, txt){
+      feedbackEl.className = 'feedback';
+      if(ok){ feedbackEl.classList.add('ok'); feedbackEl.textContent = '✔️ ' + txt; }
+      else { feedbackEl.classList.add('bad'); feedbackEl.textContent = '✖ ' + txt; }
+    }
+    function clearFeedback(){ feedbackEl.className='feedback'; feedbackEl.textContent=''; }
+
+    function updateProgress(){
+      progressEl.innerHTML = '';
+      levels.forEach(l=>{
+        const li = document.createElement('li');
+        li.textContent = `${l.id}. ${l.name} ${levelsDone[l.id] ? ' — Concluído' : ''}`;
+        progressEl.appendChild(li);
+      });
+    }
+
+    // API: iniciar jogo
+    function startGame(){
+      score = 0; currentLevel = 0; levelsDone = {};
+      updateProgress();
+      setFeedback(true, 'Jogo iniciado! Pressione 1,2,3 ou 4 para escolher nível.');
+      levelTitle.textContent = 'Escolha um nível';
+      levelDesc.textContent = 'Pressione as teclas 1 a 4 ou clique nos botões de nível.';
+      renderGrid();
+    }
+
+    // Reiniciar
+    btnReset.addEventListener('click', ()=>{
+      if(confirm('Deseja reiniciar o jogo e zerar o progresso?')){
+        startGame();
+        choicesEl.innerHTML=''; setPrompt(''); setHint('');
+        textAnswer.classList.add('hidden'); pathOptions.classList.add('hidden');
+      }
+    });
+
+    // Print - abre nova janela com ficha
+    btnPrint.addEventListener('click', ()=>{
+      const tpl = document.getElementById('print-template');
+      const win = window.open('', '_blank', 'noopener');
+      win.document.write('<html><head><title>Ficha - Caça às Coordenadas</title></head><body>');
+      win.document.write(tpl.innerHTML);
+      win.document.write('</body></html>');
+      win.document.close();
+    });
+
+    // NÍVEIS ---------------------------------------------------------------
+    // Cada initLevel define currentTask com dados e prepara interface
+
+    // Helper: embaralhar array
+    function shuffle(a){
+      for(let i=a.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [a[i],a[j]] = [a[j],a[i]];
+      }
+      return a;
+    }
+
+    // Nivel 1 - localizar ponto (3 opções)
+    function initLevel1(){
+      renderGrid();
+      const target = { x: getRandomInt(-4,4), y: getRandomInt(-4,4) }; // evitar bordas extremas em alguns casos
+      currentTask = { type:'locate', target };
+      setPrompt(`Nível 1 — Localize o ponto ${formatCoord(target)}`);
+      setHint('Clique no marcador que representa o ponto pedido ou use Tab para focar.');
+      choicesEl.innerHTML = ''; textAnswer.classList.add('hidden'); pathOptions.classList.add('hidden');
+
+      // gerar 3 opções (uma correta e duas incorretas)
+      const correct = { id:'A', coord:target };
+      const wrong1 = { id:'B', coord: { x: target.x * -1, y: target.y } };
+      const wrong2 = { id:'C', coord: { x: target.y, y: target.x } };
+      const opts = shuffle([correct, wrong1, wrong2]);
+
+      // desenhar pontos das opções diretamente no SVG
+      opts.forEach(opt=>{
+        // ajustar cores - todas visíveis
+        drawPoint(opt.id, opt.coord, { fill:'#ffd166' });
+      });
+
+      // tornar pontos clicáveis
+      // todos elementos com classe 'point' no SVG são candidatos - adiciona handler
+      setTimeout(()=>{ // pequeno delay para SVG estar no DOM
+        const pts = svg.querySelectorAll('g.point');
+        pts.forEach(pt => {
+          pt.addEventListener('click', onPointClick_level1);
+          pt.addEventListener('keydown', (ev)=>{ if(ev.key === 'Enter' || ev.key===' ') onPointClick_level1.call(pt,ev); });
+        });
+      },50);
+    }
+
+    function onPointClick_level1(ev){
+      const el = (ev.currentTarget || this);
+      const x = parseInt(el.dataset.cx,10), y = parseInt(el.dataset.cy,10);
+      const t = currentTask && currentTask.target;
+      if(!t) return;
+      if(x === t.x && y === t.y){
+        // certo
+        el.querySelector('circle').setAttribute('fill','#86efac'); // verde
+        el.classList.add('correct');
+        setFeedback(true, `Correto! O ponto ${formatCoord(t)} foi encontrado.`);
+        markDone(1);
+      } else {
+        // errado
+        el.querySelector('circle').setAttribute('fill','#fecaca'); // vermelho
+        setFeedback(false, `Não é esse. O ponto clicado foi ${formatCoord({x,y})}. Tente novamente.`);
+      }
+    }
+
+    // Nivel 2 - escrever coordenada de um ponto dado
+    function initLevel2(){
+      renderGrid();
+      const P = { x: getRandomInt(-5,5), y: getRandomInt(-5,5) };
+      currentTask = { type:'write', target:P };
+      setPrompt(`Nível 2 — Escreva a coordenada do ponto marcado (formato: (x,y))`);
+      setHint('Digite a resposta e clique em "Verificar". Use sinal negativo quando necessário.');
+      choicesEl.innerHTML = ''; textAnswer.classList.remove('hidden'); coordInput.value='';
+      pathOptions.classList.add('hidden');
+
+      // desenhar o ponto P
+      const g = drawPoint('P', P, { fill:'#60a5fa' });
+      g.querySelector('circle').setAttribute('r','10');
+      // status
+      btnCheckText.onclick = function(){
+        const val = coordInput.value.trim();
+        const parsed = parseCoord(val);
+        if(!parsed){ setFeedback(false,'Formato inválido. Use (x,y) com números inteiros, ex.: (3,-2)'); return; }
+        if(parsed.x === P.x && parsed.y === P.y){
+          setFeedback(true, `Correto — o ponto é ${formatCoord(P)}.`);
+          markDone(2);
+        } else {
+          setFeedback(false, `Resposta incorreta. Você escreveu ${formatCoord(parsed)}.`);
+        }
+      };
+      btnClearText.onclick = ()=>{ coordInput.value=''; coordInput.focus(); clearFeedback(); };
+    }
+
+    // Nivel 3 - simetria (escolha entre alternativas)
+    function initLevel3(){
+      renderGrid();
+      const P = { x:getRandomInt(-4,4), y:getRandomInt(-4,4) };
+      currentTask = { type:'symmetry', target:P, axis:'Y' }; // usar eixo Y
+      setPrompt(`Nível 3 — Simetria em relação ao eixo ${currentTask.axis}. Qual é o simétrico de ${formatCoord(P)}?`);
+      setHint('Escolha a alternativa correta.');
+      choicesEl.innerHTML=''; textAnswer.classList.add('hidden'); pathOptions.classList.add('hidden');
+
+      // calc correto
+      const correct = { x: -P.x, y: P.y };
+      const opts = [
+        correct,
+        { x:P.x, y:-P.y },
+        { x:-P.y, y:-P.x }
+      ];
+      shuffle(opts);
+      opts.forEach((o, idx)=>{
+        const btn = document.createElement('button');
+        btn.className='choice';
+        btn.textContent = `(${o.x}, ${o.y})`;
+        btn.tabIndex = 0;
+        btn.addEventListener('click', ()=>{
+          if(o.x === correct.x && o.y === correct.y){
+            setFeedback(true, 'Correto — você identificou o simétrico.');
+            markDone(3);
+          } else {
+            setFeedback(false, 'Incorreto — revise a transformação de simetria em Y (x -> -x).');
+          }
+        });
+        choicesEl.appendChild(btn);
+      });
+
+      // desenhar P e seu simétrico no SVG como apoio visual (marcados)
+      drawPoint('P', P, { fill:'#a78bfa' });
+      drawPoint('S', { x:-P.x, y:P.y }, { fill:'#fde68a' });
+    }
+
+    // Nivel 4 - percurso (contar passos: distância Manhattan)
+    function initLevel4(){
+      renderGrid();
+      // escolher A e B com diferença razoável
+      const A = { x:getRandomInt(-4,4), y:getRandomInt(-4,4) };
+      let B = { x:getRandomInt(-4,4), y:getRandomInt(-4,4) };
+      // evitar mesmos pontos
+      while(A.x===B.x && A.y===B.y) B = { x:getRandomInt(-4,4), y:getRandomInt(-4,4) };
+      currentTask = { type:'path', A, B };
+
+      setPrompt(`Nível 4 — Percurso: vá de ${formatCoord(A)} até ${formatCoord(B)} com o menor número de passos.`);
+      setHint('Cada passo é um deslocamento de 1 unidade horizontal ou vertical. Quantos passos no total?');
+      choicesEl.innerHTML=''; textAnswer.classList.add('hidden'); pathOptions.classList.remove('hidden');
+
+      drawPoint('A', A, { fill:'#60a5fa' });
+      drawPoint('B', B, { fill:'#fb7185' });
+
+      // opções (calcular Manhattan e criar distractors)
+      const manhattan = Math.abs(A.x-B.x) + Math.abs(A.y-B.y);
+      const opts = shuffle([manhattan, manhattan+1, Math.max(0, manhattan-1)]);
+      pathOptions.innerHTML = '';
+      opts.forEach(o=>{
+        const btn = document.createElement('button');
+        btn.className='choice';
+        btn.textContent = `${o} passos`;
+        btn.addEventListener('click', ()=>{
+          if(o === manhattan){
+            setFeedback(true, `Correto — menor número de passos: ${manhattan}.`);
+            markDone(4);
+          } else {
+            setFeedback(false, `Incorreto — tente pensar em passos separados no eixo X e no eixo Y.`);
+          }
+        });
+        pathOptions.appendChild(btn);
+      });
+    }
+
+    // MARCAR NÍVEL COMO CONCLUÍDO
+    function markDone(levelId){
+      levelsDone[levelId] = true;
+      score += 1;
+      updateProgress();
+      // mostrar sugestão para avançar
+      setTimeout(()=>{
+        setFeedback(true, `Nível ${levelId} concluído. Pontos: ${score}/${levels.length}`);
+        // se todos concluídos:
+        if(Object.keys(levelsDone).length === levels.length){
+          setTimeout(()=> {
+            setFeedback(true, `Parabéns! Você concluiu todos os níveis. Pontuação final: ${score}/${levels.length}`);
+            levelTitle.textContent = 'Concluído';
+            levelDesc.textContent = 'Reveja as questões ou jogue novamente.';
+          }, 400);
+        }
+      }, 300);
+    }
+
+    // Helpers gerais
+    function formatCoord(c){ return `(${c.x}, ${c.y})`; }
+    function parseCoord(str){
+      if(!str) return null;
+      const m = str.replace(/\s+/g,'').match(/^\(?(-?\d+),\s*(-?\d+)\)?$/);
+      if(!m) return null;
+      return { x: parseInt(m[1],10), y: parseInt(m[2],10) };
+    }
+    function getRandomInt(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+
+    // Inicializar atalhos do teclado
+    document.addEventListener('keydown', (ev)=>{
+      if(ev.key === '1') { currentLevel = 1; levels.find(l=>l.id===1).fn(); levelTitle.textContent='Nível 1'; levelDesc.textContent='Localizar ponto'; }
+      if(ev.key === '2') { currentLevel = 2; levels.find(l=>l.id===2).fn(); levelTitle.textContent='Nível 2'; levelDesc.textContent='Escrever coordenada'; }
+      if(ev.key === '3') { currentLevel = 3; levels.find(l=>l.id===3).fn(); levelTitle.textContent='Nível 3'; levelDesc.textContent='Simetria'; }
+      if(ev.key === '4') { currentLevel = 4; levels.find(l=>l.id===4).fn(); levelTitle.textContent='Nível 4'; levelDesc.textContent='Percurso'; }
+    });
+
+    // Start button
+    btnStart.addEventListener('click', ()=>{
+      startGame();
+      // abrir nível 1 por padrão
+      currentLevel = 1; levels.find(l=>l.id===1).fn(); levelTitle.textContent='Nível 1'; levelDesc.textContent='Localizar ponto';
+    });
+
+    // Inicialize a grade estática ao carregar
+    renderGrid();
+    setPrompt('Clique em "Iniciar jogo" para começar.');
+    levelTitle.textContent = 'Menu / Níveis';
+    updateProgress();
+
+    // Acessibilidade extra: foco no SVG ao iniciar nível
+    svg.addEventListener('keydown', (e)=>{
+      if(e.key === 'Tab'){ e.preventDefault(); /* evita perda de foco */ }
+    });
+
+    // limpar handlers quando trocar de nível (simples)
+    function cleanupSVGHandlers(){
+      const pts = svg.querySelectorAll('g.point');
+      pts.forEach(pt=>{
+        pt.replaceWith(pt.cloneNode(true)); // remove listeners
+      });
+    }
+
+    // Observador simples: quando atualiza currentLevel, limpar handlers (na prática, cada initLevel desenha fresh grid)
+    const origStart = btnStart.onclick;
+  })();
+  </script>
+</body>
+</html>
